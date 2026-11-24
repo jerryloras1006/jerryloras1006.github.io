@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de privacidad</title>
+  <style>
+    :root { --bg: #f7f8fa; --fg: #1f2933; --muted: #52606d; --accent: #1f4e78; --card: #ffffff; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #111418; --fg: #e4e7eb; --muted: #9aa5b1; --accent: #7fb3e6; --card: #1a1f25; } }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 720px; margin: 0 auto; padding: 48px 16px; }
+    .card { background: var(--card); border-radius: 12px; padding: 32px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    h1 { margin-top: 0; color: var(--accent); }
+    h2 { font-size: 1.1rem; margin-top: 1.6em; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card">
+      <h1>Política de privacidad — Validador LORAS</h1>
+      <p>Última actualización: 23 de noviembre de 2026</p>
+
+      <h2>Qué es</h2>
+      <p>Validador LORAS es una herramienta de uso interno que compara los datos de manifiestos de aduana en PDF
+        (contenedor, chofer y placas) con la información operativa de la empresa guardada en Google Sheets.</p>
+
+      <h2>Datos de Google a los que accede</h2>
+      <p>La aplicación solicita únicamente permiso de <strong>solo lectura de Google Sheets</strong>
+        (<code>spreadsheets.readonly</code>) de la cuenta del administrador. Lee exclusivamente las hojas de
+        operación configuradas por la empresa. No modifica, crea ni elimina ningún archivo, y no accede a
+        correo, contactos, calendario ni a otros archivos de Google Drive.</p>
+
+      <h2>Cómo se usan los datos</h2>
+      <p>Los datos leídos se usan solo para validar los documentos que el usuario sube en ese momento y mostrar
+        el resultado. Los PDF se procesan en memoria y no se almacenan. No se venden, comparten ni transfieren
+        datos a terceros, ni se usan con fines publicitarios.</p>
+
+      <h2>Almacenamiento y seguridad</h2>
+      <p>El acceso a la aplicación está limitado a usuarios autorizados por el administrador. La credencial de
+        acceso a Google se guarda de forma cifrada en la configuración privada del servicio de alojamiento y puede
+        revocarse en cualquier momento desde
+        <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+
+      <h2>Uso limitado</h2>
+      <p>El uso de la información recibida de las API de Google se ajusta a la
+        <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de datos de usuario
+        de los servicios de API de Google</a>, incluidos los requisitos de uso limitado.</p>
+
+      <h2>Contacto</h2>
+      <p>Para cualquier duda sobre esta política: <a href="mailto:jerry.loras10@gmail.com">jerry.loras10@gmail.com</a></p>
+
+      <p><a href="index.html">← Volver</a></p>
+    </div>
+  </main>
+</body>
+</html>
