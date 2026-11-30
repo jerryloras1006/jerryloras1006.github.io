@@ -5,7 +5,8 @@
   var STANDALONE = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
   var $ = function (id) { return document.getElementById(id); };
   var LS = window.localStorage;
-  var state = { context: null, products: [], receipt: null, pump: null, syncing: false, stationId: '', gps: null };
+  var state = { context: null, products: [], receipt: null, pump: null, syncing: false, saving: false, stationId: '', gps: null };
+  var updVersion = null; // versión nueva detectada (pendiente de aplicar)
 
   // ------------------------------------------------------------ utilidades
   function uuid() {
@@ -105,7 +106,7 @@
         });
       });
       return chain.then(function () { if (sent) showMsg(sent === 1 ? 'Carga enviada.' : sent + ' cargas enviadas.', 'ok'); });
-    }).then(function () { state.syncing = false; renderQueue(); }, function () { state.syncing = false; renderQueue(); });
+    }).then(function () { state.syncing = false; renderQueue(); if (updVersion) applyUpdate(); }, function () { state.syncing = false; renderQueue(); if (updVersion) applyUpdate(); });
   }
 
   // ------------------------------------------------------------ fotos y GPS
@@ -147,6 +148,65 @@
     if (v === 'new') prepareNew();
     if (v === 'list') renderList();
     if (v === 'profile') renderProfile();
+    if (v !== 'new' && updVersion) setTimeout(applyUpdate, 0); // salió de Nueva carga: reintenta la actualización pendiente
+  }
+
+  // ------------------------------------------------------------ actualización de la app
+  /** True si en Nueva carga hay algo capturado (conservador: cualquier dato cuenta). */
+  function newHasData() {
+    if (state.receipt || state.pump || state.products.length || state.stationId) return true;
+    var fields = $('v-new').querySelectorAll('input, textarea, select'), i, f;
+    for (i = 0; i < fields.length; i++) {
+      f = fields[i];
+      if (f.id === 'n-date') continue; // se llena sola con la hora actual
+      if (f.type === 'checkbox') { if (f.checked !== f.defaultChecked) return true; }
+      else if (f.type === 'file') { if (f.files && f.files.length) return true; }
+      else if (f.tagName === 'SELECT') {
+        var def = 0, j;
+        for (j = 0; j < f.options.length; j++) if (f.options[j].defaultSelected) { def = j; break; }
+        if (f.selectedIndex !== def) return true;
+      } else if (f.value !== f.defaultValue) return true;
+    }
+    return false;
+  }
+  function isSafeToReload() {
+    if (state.saving || state.syncing) return false; // envío en curso
+    if (!$('v-new').classList.contains('hidden') && newHasData()) return false;
+    return true; // la cola offline vive en IndexedDB; las demás vistas no pierden datos
+  }
+  function showUpdateNotice() { $('upd').classList.remove('hidden'); }
+  function applyUpdate() {
+    if (!updVersion) return;
+    if (isSafeToReload()) {
+      var done = null, marked = false;
+      try { done = sessionStorage.getItem('lf_upd_reloaded'); } catch (e) {}
+      if (done !== updVersion) {
+        try { sessionStorage.setItem('lf_upd_reloaded', updVersion); marked = true; } catch (e) {}
+        if (marked) return location.reload(); // sin la marca no se recarga solo (evita bucles)
+      }
+    }
+    showUpdateNotice();
+  }
+  function checkForUpdate() {
+    if (!navigator.onLine) return;
+    fetch('version.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (v) {
+      if (!v || !v.version || String(v.version) === CFG.CLIENT_VERSION) return;
+      updVersion = String(v.version);
+      var reg = 'serviceWorker' in navigator ? navigator.serviceWorker.getRegistration() : Promise.resolve();
+      return Promise.resolve(reg).then(function (r) { return r && r.update(); }).catch(function () {}).then(applyUpdate);
+    }).catch(function () {});
+  }
+
+  function initUpdates() {
+    $('upd-btn').onclick = function () { location.reload(); };
+    var hadController = 'serviceWorker' in navigator && !!navigator.serviceWorker.controller, ccDone = false;
+    if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController || ccDone) return; // primera instalación: no es una actualización
+      ccDone = true; updVersion = updVersion || 'sw'; applyUpdate();
+    });
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkForUpdate(); });
+    setInterval(checkForUpdate, 30 * 60 * 1000);
+    checkForUpdate();
   }
   function route() {
     if (!token()) return show('login');
@@ -344,7 +404,7 @@
     }
     if (err) return showMsg(err, 'err');
 
-    $('n-save').disabled = true;
+    $('n-save').disabled = true; state.saving = true;
     getGps().then(function (g) {
       if (g) { p.gpsLat = g.lat; p.gpsLng = g.lng; }
       return qPut({ transactionId: p.transactionId, loginId: LS.getItem('lf_login'), queuedAt: new Date().toISOString(), payload: p });
@@ -354,7 +414,7 @@
       show('home');
       return flushQueue();
     }).catch(function () { showMsg('No se pudo guardar la carga en el teléfono.', 'err'); })
-      .then(function () { $('n-save').disabled = false; });
+      .then(function () { $('n-save').disabled = false; state.saving = false; if (updVersion) applyUpdate(); });
   }
 
   // ------------------------------------------------------------ mis cargas y detalle
@@ -478,6 +538,7 @@
     if (token() && LS.getItem('lf_must') !== '1') loadContext().then(function () { if (!$('v-home').classList.contains('hidden')) renderHome(); }, function (e) { if (e.code === 'AUTH_REQUIRED' || e.code === 'MUST_CHANGE_PIN') route(); });
 
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+    initUpdates();
   }
 
   document.addEventListener('DOMContentLoaded', init);
