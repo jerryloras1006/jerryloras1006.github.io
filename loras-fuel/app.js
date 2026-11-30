@@ -5,7 +5,7 @@
   var STANDALONE = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
   var $ = function (id) { return document.getElementById(id); };
   var LS = window.localStorage;
-  var state = { context: null, products: [], receipt: null, pump: null, syncing: false };
+  var state = { context: null, products: [], receipt: null, pump: null, syncing: false, stationId: '', gps: null };
 
   // ------------------------------------------------------------ utilidades
   function uuid() {
@@ -154,8 +154,9 @@
     show('home');
   }
 
+  function setContext(c) { state.context = c; LS.setItem('lf_ctx', JSON.stringify(c)); return c; }
   function loadContext() {
-    return api('getContext').then(function (c) { state.context = c; LS.setItem('lf_ctx', JSON.stringify(c)); return c; }, function (e) {
+    return api('getContext').then(setContext, function (e) {
       var cached = LS.getItem('lf_ctx'); if (cached) state.context = JSON.parse(cached);
       if (e.code !== 'NETWORK') throw e;
       return state.context;
@@ -171,7 +172,6 @@
     else {
       var a = c.assignment;
       kv(box, 'Unidad', a.truck ? a.truck.unitNumber : '-');
-      kv(box, 'Tarjeta', a.provider ? a.provider.name + (a.card && a.card.last4 ? ' ****' + a.card.last4 : '') : '-');
       if (a.truck && a.truck.lastOdometerMiles) kv(box, 'Último odómetro', a.truck.lastOdometerMiles + ' mi');
     }
     renderQueue();
@@ -208,6 +208,68 @@
     if (!$('n-date').value) $('n-date').value = localNowInput();
     var pumpReq = c && c.settings && String(c.settings.PUMP_PHOTO_REQUIRED).toUpperCase() === 'TRUE';
     $('n-pump-label').textContent = 'Foto de la bomba' + (pumpReq ? ' (obligatoria)' : ' (opcional)');
+    renderStations();
+    // El GPS puede tardar: la lista se muestra de inmediato y se reordena por cercanía cuando llega la ubicación.
+    getGps().then(function (g) { if (g) { state.gps = g; if (!$('v-new').classList.contains('hidden')) renderStations(); } });
+  }
+
+  // ------------------------------------------------------------ estaciones
+  function norm(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+  function haversineKm(lat1, lng1, lat2, lng2) {
+    var R = 6371, rad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+  function fmtKm(km) { return (km < 100 ? km.toFixed(1) : String(Math.round(km))) + ' km'; }
+  function hasCoords(s) { return typeof s.lat === 'number' && typeof s.lng === 'number'; }
+  function stationById(id) {
+    var list = (state.context && state.context.stations) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+  /** Con GPS: primero las que tienen coordenadas por distancia; luego las demás por nombre. Sin GPS: todas por nombre. */
+  function sortedStations() {
+    var list = ((state.context && state.context.stations) || []).map(function (s) {
+      return { s: s, km: state.gps && hasCoords(s) ? haversineKm(state.gps.lat, state.gps.lng, s.lat, s.lng) : null };
+    });
+    list.sort(function (a, b) {
+      if ((a.km === null) !== (b.km === null)) return a.km === null ? 1 : -1;
+      if (a.km !== null && a.km !== b.km) return a.km - b.km;
+      return a.s.name.localeCompare(b.s.name, 'es');
+    });
+    return list;
+  }
+  function selectStation(id) {
+    state.stationId = id;
+    $('n-st-other').classList.toggle('hidden', id !== 'OTHER');
+    renderStations();
+    if (id === 'OTHER') $('n-station-other').focus();
+  }
+  function renderStations() {
+    var box = $('n-st-list'); box.textContent = '';
+    var q = norm($('n-st-q').value).trim();
+    var shown = sortedStations().filter(function (x) {
+      return !q || norm([x.s.name, x.s.city, x.s.state, x.s.brand].join(' ')).indexOf(q) >= 0;
+    });
+    var all = (state.context && state.context.stations) || [];
+    function option(id, title, detail) {
+      var on = state.stationId === id;
+      var b = el('button', { type: 'button', role: 'radio', 'aria-checked': on ? 'true' : 'false', 'data-station': id, class: on ? '' : 'secondary', style: 'text-align:left;min-height:56px;margin-top:8px' });
+      b.appendChild(el('span', { style: 'display:block' }, title));
+      if (detail) b.appendChild(el('span', { style: 'display:block;font-size:13px;font-weight:normal' }, detail));
+      b.onclick = function () { selectStation(id); };
+      box.appendChild(b);
+    }
+    if (!all.length) box.appendChild(el('p', { class: 'muted' }, 'No hay estaciones guardadas en el teléfono. Si no aparece la tuya, elige "No está en la lista".'));
+    else if (!shown.length) box.appendChild(el('p', { class: 'muted' }, 'Ninguna estación coincide con la búsqueda.'));
+    shown.forEach(function (x) {
+      var place = [x.s.city, x.s.state].filter(Boolean).join(', ');
+      option(x.s.id, x.s.name, place + (x.km !== null ? ' · ' + fmtKm(x.km) : ''));
+    });
+    option('OTHER', 'No está en la lista', 'Escribe el nombre de la estación');
+    var sel = stationById(state.stationId);
+    $('n-st-sel').textContent = state.stationId === 'OTHER' ? 'Elegida: No está en la lista' : (sel ? 'Elegida: ' + sel.name + (sel.city ? ' · ' + sel.city : '') : '');
   }
 
   function addProduct() {
@@ -236,7 +298,8 @@
   }
 
   function resetNew() {
-    ['n-station', 'n-address', 'n-city', 'n-state', 'n-qty', 'n-odo', 'n-diesel', 'n-total', 'n-comments', 'n-receipt', 'n-pump', 'n-date'].forEach(function (id) { $(id).value = ''; });
+    ['n-st-q', 'n-station-other', 'n-qty', 'n-odo', 'n-diesel', 'n-total', 'n-comments', 'n-receipt', 'n-pump', 'n-date'].forEach(function (id) { $(id).value = ''; });
+    $('n-country').value = 'US'; state.stationId = ''; $('n-st-other').classList.add('hidden');
     $('n-full').checked = false;
     $('n-products').textContent = '';
     state.products = []; state.receipt = null; state.pump = null;
@@ -248,20 +311,24 @@
     var dateVal = $('n-date').value;
     var purchaseAt = dateVal ? new Date(dateVal) : null;
     var products = readProducts();
+    var other = state.stationId === 'OTHER', chosen = other ? null : stationById(state.stationId);
+    var otherName = $('n-station-other').value.trim();
     var p = {
       transactionId: uuid(), purchaseAt: purchaseAt ? purchaseAt.toISOString() : '', capturedAt: new Date().toISOString(),
-      stationName: $('n-station').value.trim(), stationAddress: $('n-address').value.trim(), stationCity: $('n-city').value.trim(),
-      stationState: $('n-state').value.trim().toUpperCase(), stationCountry: $('n-country').value,
+      // El servidor copia nombre/dirección/ciudad/estado/país del catálogo; stationName solo sirve para mostrar la cola offline.
+      stationId: state.stationId, stationName: other ? otherName : (chosen ? chosen.name : ''),
       entryQuantity: parseFloat($('n-qty').value), entryUnit: $('n-unit').value, odometerMiles: Number($('n-odo').value),
       isFullTank: $('n-full').checked, dieselAmount: parseFloat($('n-diesel').value), ticketTotal: parseFloat($('n-total').value),
       currency: $('n-cur').value, receiptImage: state.receipt, pumpPhoto: state.pump, comments: $('n-comments').value.trim(), products: products
     };
+    if (other) { p.stationNameOther = otherName; p.country = $('n-country').value; }
     var err = null;
     var maxDays = c.settings ? parseFloat(c.settings.MAX_BACKDATE_DAYS) || 3 : 3;
     if (!purchaseAt || isNaN(purchaseAt)) err = 'Indica la fecha y hora del ticket.';
     else if (purchaseAt > new Date(Date.now() + 600000)) err = 'La fecha del ticket no puede ser futura.';
     else if (Date.now() - purchaseAt > maxDays * 86400000) err = 'El ticket tiene más de ' + maxDays + ' días. Entrégalo a administración.';
-    else if (!p.stationName || !p.stationCity || !p.stationState) err = 'Completa estación, ciudad y estado.';
+    else if (!state.stationId || (!other && !chosen)) err = 'Elige la estación.';
+    else if (other && !otherName) err = 'Escribe el nombre de la estación.';
     else if (!(p.entryQuantity > 0)) err = 'Indica el diésel cargado.';
     else if (!(p.odometerMiles > 0) || Math.floor(p.odometerMiles) !== p.odometerMiles) err = 'Indica el odómetro en millas, sin decimales.';
     else if (!(p.dieselAmount > 0)) err = 'Indica el importe del diésel.';
@@ -353,7 +420,8 @@
     api('login', { loginId: id, pin: pin }).then(function (d) {
       saveSession(d, id); $('li-pin').value = '';
       if (d.mustChangePin) { $('cp-cur').value = pin; return show('pin'); }
-      return loadContext().then(function () { show('home'); flushQueue(); });
+      // login ya trae el contexto: no hace falta otro viaje al servidor (si faltara, se pide aparte).
+      return (d.context ? Promise.resolve(setContext(d.context)) : loadContext()).then(function () { show('home'); flushQueue(); });
     }, function (e) {
       if (e.code === 'DEVICE_PENDING') { $('li-pin').value = ''; return showMsg(e.message, 'info'); }
       showMsg(e.message || 'No se pudo iniciar sesión.', 'err');
@@ -366,10 +434,10 @@
     if (!/^\d{6}$/.test(n1)) return showMsg('El PIN nuevo debe tener 6 dígitos.', 'err');
     if (n1 !== n2) return showMsg('Los PIN nuevos no coinciden.', 'err');
     $('cp-btn').disabled = true;
-    api('changePin', { currentPin: cur, newPin: n1 }).then(function () {
+    api('changePin', { currentPin: cur, newPin: n1 }).then(function (d) {
       LS.setItem('lf_must', '0'); ['cp-cur', 'cp-new', 'cp-new2'].forEach(function (i) { $(i).value = ''; });
       showMsg('PIN actualizado.', 'ok');
-      return loadContext().then(function () { show('home'); flushQueue(); });
+      return (d && d.context ? Promise.resolve(setContext(d.context)) : loadContext()).then(function () { show('home'); flushQueue(); });
     }, function (e) { showMsg(e.message || 'No se pudo cambiar el PIN.', 'err'); if (e.code === 'AUTH_REQUIRED') route(); })
       .then(function () { $('cp-btn').disabled = false; });
   }
@@ -382,6 +450,7 @@
     $('h-sync').onclick = function () { if (!navigator.onLine) return showMsg('Sin señal. Se enviará automáticamente al reconectar.', 'info'); flushQueue(); };
     $('n-addprod').onclick = addProduct;
     $('n-save').onclick = saveNew;
+    $('n-st-q').addEventListener('input', renderStations);
     $('n-cancel').onclick = function () { resetNew(); show('home'); };
     $('d-back').onclick = function () { show('list'); };
     $('p-pin').onclick = function () { show('pin'); };
@@ -395,7 +464,15 @@
     function net() { var on = navigator.onLine; $('net').textContent = on ? 'En línea' : 'Sin señal'; $('net').classList.toggle('off', !on); if (on) flushQueue(); }
     window.addEventListener('online', net); window.addEventListener('offline', net); net();
 
-    var cached = LS.getItem('lf_ctx'); if (cached) { try { state.context = JSON.parse(cached); } catch (e) { /* ignorar */ } }
+    // Contexto guardado por versiones anteriores: si trae tarjeta (D-021), se descarta y se recarga del servidor.
+    var cached = LS.getItem('lf_ctx');
+    if (cached) {
+      try {
+        var cc = JSON.parse(cached);
+        if (cc && cc.assignment && ('card' in cc.assignment || 'provider' in cc.assignment)) { LS.removeItem('lf_ctx'); cc = null; }
+        state.context = cc;
+      } catch (e) { LS.removeItem('lf_ctx'); }
+    }
     if (!STANDALONE) $('li-install').classList.remove('hidden');
     route();
     if (token() && LS.getItem('lf_must') !== '1') loadContext().then(function () { if (!$('v-home').classList.contains('hidden')) renderHome(); }, function (e) { if (e.code === 'AUTH_REQUIRED' || e.code === 'MUST_CHANGE_PIN') route(); });

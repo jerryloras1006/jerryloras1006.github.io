@@ -1,7 +1,7 @@
 // Service worker: guarda la app en el teléfono para abrirla sin señal.
 // Subir CACHE_VERSION cada vez que se publique una versión nueva.
-const CACHE_VERSION = 'loras-fuel-v0.2.1';
-const SHELL = ['./', './index.html', './app.js', './config.js', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE_VERSION = 'loras-fuel-v0.3.0';
+const SHELL = ['./', './index.html', './app.js', './config.js', './manifest.json', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './favicon.png', './apple-touch-icon.png', './logo-header.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

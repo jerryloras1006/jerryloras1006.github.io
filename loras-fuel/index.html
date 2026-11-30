@@ -7,7 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="LORAS FUEL">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>LORAS FUEL</title>
 <style>
   :root { --blue:#1f4e78; --blue2:#2e6ca4; --bg:#f4f6f9; --ok:#1e7e34; --warn:#b26a00; --bad:#b00020; --line:#d6dbe1; --text:#1b1f24; --muted:#5b6570; }
@@ -46,7 +47,7 @@
 </style>
 </head>
 <body>
-<header><h1>LORAS FUEL</h1><span id="net">En línea</span></header>
+<header><h1 style="display:flex;align-items:center;gap:8px"><img src="logo-header.png" alt="" height="32">LORAS FUEL</h1><span id="net">En línea</span></header>
 <main>
   <div id="msg" class="msg"></div>
 
@@ -100,16 +101,17 @@
       <p id="n-truck" class="muted"></p>
       <label for="n-date">Fecha y hora del ticket</label>
       <input id="n-date" type="datetime-local">
-      <label for="n-station">Estación</label>
-      <input id="n-station" maxlength="100" placeholder="Ej. Pilot, Love's, Pemex">
-      <label for="n-address">Dirección (opcional)</label>
-      <input id="n-address" maxlength="200">
-      <div class="row">
-        <div><label for="n-city">Ciudad</label><input id="n-city" maxlength="60"></div>
-        <div><label for="n-state">Estado</label><input id="n-state" maxlength="10" placeholder="CA, AZ, BC" style="text-transform:uppercase"></div>
+      <label for="n-st-q" id="n-st-label">Estación</label>
+      <input id="n-st-q" type="search" maxlength="60" autocomplete="off" placeholder="Buscar por nombre, ciudad o marca">
+      <p id="n-st-sel" class="muted" aria-live="polite" style="margin:8px 0 0"></p>
+      <div id="n-st-list" role="radiogroup" aria-labelledby="n-st-label"></div>
+      <div id="n-st-other" class="hidden">
+        <label for="n-station-other">Nombre de la estación (obligatorio)</label>
+        <input id="n-station-other" maxlength="100" placeholder="Ej. Love's, Pemex, Flying J">
+        <label for="n-country">País</label>
+        <select id="n-country"><option value="US">Estados Unidos</option><option value="MX">México</option></select>
+        <p class="muted">Esta carga se enviará a revisión para agregar la estación al catálogo.</p>
       </div>
-      <label for="n-country">País</label>
-      <select id="n-country"><option value="US">Estados Unidos</option><option value="MX">México</option></select>
       <div class="row">
         <div><label for="n-qty">Diésel cargado</label><input id="n-qty" type="number" inputmode="decimal" step="0.001" min="0"></div>
         <div><label for="n-unit">Unidad</label><select id="n-unit"><option value="GAL">Galones</option><option value="L">Litros</option></select></div>
@@ -118,10 +120,10 @@
       <input id="n-odo" type="number" inputmode="numeric" step="1" min="0">
       <label class="check"><input id="n-full" type="checkbox"> Llené el tanque completo</label>
       <div class="row">
-        <div><label for="n-diesel">Importe del diésel</label><input id="n-diesel" type="number" inputmode="decimal" step="0.01" min="0"></div>
+        <div><label for="n-diesel">Importe del diésel (como aparece en el ticket, sin descuento)</label><input id="n-diesel" type="number" inputmode="decimal" step="0.01" min="0"></div>
         <div><label for="n-cur">Moneda</label><select id="n-cur"><option value="USD">USD</option><option value="MXN">MXN</option></select></div>
       </div>
-      <label for="n-total">Total del ticket (diésel + otros productos)</label>
+      <label for="n-total">Total del ticket (como aparece en el ticket)</label>
       <input id="n-total" type="number" inputmode="decimal" step="0.01" min="0">
     </div>
 
